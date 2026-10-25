@@ -1,0 +1,33 @@
+[package]
+name = "gmux"
+version = "0.1.0"
+edition = "2021"
+description = "Multiplexor MCP de cuentas de Google (Gmail, Calendar, Drive) para Claude"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/Amaterazu7/gmux"
+keywords = ["mcp", "claude", "gmail", "google-calendar", "google-drive"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "gmux"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+futures = "0.3"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "net", "time"] }
+url = "2"
+
+[profile.release]
+strip = true
+lto = "thin"

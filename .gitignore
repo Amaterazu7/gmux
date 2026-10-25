@@ -1,0 +1,6 @@
+/target
+# Nunca subir credenciales
+client_secret*.json
+accounts/
+*.token.json
+.DS_Store

@@ -15,6 +15,17 @@ Servidor MCP local, escrito en Rust, que conecta **varias cuentas de Google a la
 
 Los tokens se guardan **solo en tu máquina** (`~/Library/Application Support/gmux/accounts/*.json`, permisos 600). Nada pasa por servidores de terceros: gmux habla directo con las APIs de Google.
 
+## Requisitos
+
+| Qué | Para qué | Cómo instalarlo (macOS) |
+|---|---|---|
+| **Rust** (stable, ≥ 1.80) con `cargo` | Compilar gmux | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| **git** | Clonar el repo | Viene con las Xcode Command Line Tools: `xcode-select --install` |
+| **Cuenta de Google Cloud** (gratis) | Crear tu propio cliente OAuth | <https://console.cloud.google.com/> |
+| **Claude Code** y/o **Claude Desktop** | Usar las herramientas | <https://claude.com/download> |
+| _Opcional:_ `gh` (GitHub CLI) | Clonar o pushear con tu sesión de GitHub | `brew install gh` |
+| _Opcional:_ Node.js | Probar el servidor con MCP Inspector | `brew install node` |
+
 ---
 
 ## 1. Crear el cliente OAuth en Google Cloud (una sola vez, ~10 min)
@@ -99,12 +110,75 @@ Reiniciá Claude Desktop. También tenés que reiniciarlo cada vez que agregues 
 - **Para revocar el acceso por completo:** <https://myaccount.google.com/permissions>.
 - **Si convive con el conector oficial de Gmail en Claude**, Claude puede usar cualquiera de los dos. Para una cuenta concreta, pedí explícitamente "usá gmux".
 
-## Desarrollo
+## Cómo correrlo (desarrollo)
 
 ```bash
-cargo test          # unit tests (MIME, PKCE, parsing, fechas)
-cargo clippy
-GMUX_HOME=/tmp/gmux-test gmux list    # usar otro directorio de config
+cargo build                         # compila en modo debug (target/debug/gmux)
+cargo run -- path                   # muestra las rutas de configuración
+cargo run -- list                   # lista las cuentas
+cargo run -- serve                  # inicia el servidor MCP (espera JSON-RPC por stdin)
+cargo test                          # tests unitarios (MIME, PKCE, parsing, fechas, esquemas)
+cargo clippy --all-targets -- -D warnings
+cargo fmt
+cargo install --path .              # instala la versión release en ~/.cargo/bin/gmux
 ```
 
-Estructura: `auth.rs` (OAuth loopback + PKCE), `config.rs` (almacenamiento), `google.rs` (hub multi-cuenta, refresco de tokens, fan-out en paralelo), `gmail.rs`, `calendar.rs`, `drive.rs`, `mcp.rs` (protocolo MCP por stdio, JSON-RPC).
+**Usar otro directorio de configuración** (para pruebas, sin tocar tus cuentas reales):
+
+```bash
+GMUX_HOME=/tmp/gmux-test cargo run -- list
+```
+
+**Probar el servidor a mano** (sin Claude):
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}' \
+  | gmux serve
+```
+
+**Probar con MCP Inspector** (interfaz web para llamar cada herramienta):
+
+```bash
+npx @modelcontextprotocol/inspector "$HOME/.cargo/bin/gmux" serve
+```
+
+Los logs del servidor salen por stderr. En Claude Code los ves con `claude --debug`; en Claude Desktop, en `~/Library/Logs/Claude/mcp-server-gmux.log`.
+
+## Tecnologías
+
+- **Lenguaje:** Rust (edición 2021), desarrollado y probado con Rust 1.95.
+- **Protocolo:** [Model Context Protocol](https://modelcontextprotocol.io), transporte stdio. Implementado a mano sobre JSON-RPC 2.0, sin SDK.
+- **APIs de Google:** Gmail API v1, Calendar API v3, Drive API v3, Sheets API v4 y OAuth 2.0 (loopback + PKCE, RFC 7636).
+- **CI:** GitHub Actions (`fmt`, `clippy`, `test` en macOS, Linux y Windows).
+
+| Crate | Uso |
+|---|---|
+| `tokio` | Runtime async, stdio, servidor TCP para el callback de OAuth |
+| `reqwest` (rustls) | Cliente HTTP hacia Google |
+| `serde`, `serde_json` | JSON: protocolo MCP y respuestas de Google |
+| `clap` | CLI (`add`, `list`, `remove`, `check`, `path`, `serve`) |
+| `futures` | Consultas en paralelo a varias cuentas (`join_all`) |
+| `base64`, `sha2`, `rand` | Desafío PKCE, `state` OAuth, codificación MIME y base64url de Gmail |
+| `url` | Construir y parsear URLs y query strings |
+| `chrono` | Fechas RFC3339 y hora local para Calendar |
+| `dirs` | Ruta de configuración según el sistema operativo |
+| `anyhow` | Manejo de errores con contexto |
+
+## Estructura del proyecto
+
+```
+src/
+├── main.rs      CLI
+├── mcp.rs       servidor MCP: herramientas, esquemas, despacho
+├── google.rs    hub multi-cuenta: resolución de alias, tokens, fan-out en paralelo
+├── auth.rs      OAuth loopback + PKCE, refresh de tokens
+├── config.rs    rutas, client_secret.json, almacenamiento de cuentas
+├── gmail.rs     búsqueda, lectura, borradores (MIME)
+├── calendar.rs  calendarios y eventos
+└── drive.rs     búsqueda y lectura (Docs, Sheets, Slides, texto)
+```
+
+Las decisiones de diseño, el estado actual y el roadmap están en [`plan-gmux.md`](plan-gmux.md).

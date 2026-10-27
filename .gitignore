@@ -1,4 +1,7 @@
 /target
+# IDEs
+.idea/
+.vscode/
 # Nunca subir credenciales
 client_secret*.json
 accounts/

@@ -366,7 +366,10 @@ pub async fn serve(hub: Hub) -> Result<()> {
         hub.accounts().len()
     );
 
+    let mut tasks = tokio::task::JoinSet::new();
     while let Some(line) = lines.next_line().await? {
+        // Liberar las tareas que ya terminaron.
+        while tasks.try_join_next().is_some() {}
         if line.trim().is_empty() {
             continue;
         }
@@ -380,12 +383,14 @@ pub async fn serve(hub: Hub) -> Result<()> {
         };
         let (hub, out) = (hub.clone(), out.clone());
         // Cada pedido corre en su propia tarea para que una consulta lenta no bloquee las demás.
-        tokio::spawn(async move {
+        tasks.spawn(async move {
             if let Some(resp) = handle(&hub, &msg).await {
                 write_line(&out, &resp).await;
             }
         });
     }
+    // stdin se cerró: esperar a que terminen las respuestas pendientes antes de salir.
+    while tasks.join_next().await.is_some() {}
     Ok(())
 }
 

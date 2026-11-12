@@ -1,135 +1,135 @@
-# gmux: varias cuentas de Google en Claude
+# gmux: multiple Google accounts in Claude
 
-> **English:** gmux is a local [MCP](https://modelcontextprotocol.io) server written in Rust that lets Claude (Claude Code / Claude Desktop) use **several Google accounts at once** — Gmail (search, read, create drafts; never sends), Calendar (read) and Drive (search/read Docs, Sheets, Slides). Each account is authorized separately under an alias, and every tool takes `account: "<alias>" | "all"`. Tokens never leave your machine. Setup steps below are in Spanish; the commands are the same.
+**English** | [Español](README.es.md)
 
-Servidor MCP local, escrito en Rust, que conecta **varias cuentas de Google a la vez** (Gmail, Calendar y Drive) a Claude Code o Claude Desktop. Cada cuenta se autoriza por separado con un alias, y cada herramienta recibe `account: "personal" | "trabajo" | "all"`.
+A local [MCP](https://modelcontextprotocol.io) server written in Rust that connects **multiple Google accounts at once** (Gmail, Calendar, and Drive) to Claude Code or Claude Desktop. Each account is authorized separately under an alias, and every tool takes `account: "personal" | "work" | "all"`.
 
-| Herramienta | Qué hace | `all` |
+| Tool | What it does | `all` |
 |---|---|---|
-| `list_accounts` | Lista alias y emails | n/a |
-| `gmail_search` | Busca con la sintaxis de Gmail (`is:unread`, `from:`, `newer_than:7d`…) | ✅ |
-| `gmail_read_message` / `gmail_read_thread` | Lee un correo o un hilo completo | n/a |
-| `gmail_create_draft` | Crea un **borrador** (nunca envía); con `reply_to_message_id` responde dentro del hilo | n/a |
-| `calendar_list_calendars` / `calendar_list_events` / `calendar_get_event` | Agenda, en modo solo lectura | ✅ |
-| `drive_search` / `drive_read_file` | Busca y lee Docs, Sheets (todas las hojas), Slides y archivos de texto | ✅ |
+| `list_accounts` | Lists account aliases and email addresses | n/a |
+| `gmail_search` | Searches using Gmail syntax (`is:unread`, `from:`, `newer_than:7d`…) | ✅ |
+| `gmail_read_message` / `gmail_read_thread` | Reads a single email or an entire thread | n/a |
+| `gmail_create_draft` | Creates a **draft** (never sends); with `reply_to_message_id` replies in-thread | n/a |
+| `calendar_list_calendars` / `calendar_list_events` / `calendar_get_event` | Calendar access, read-only | ✅ |
+| `drive_search` / `drive_read_file` | Searches and reads Docs, Sheets (all tabs), Slides, and text files | ✅ |
 
-Los tokens se guardan **solo en tu máquina** (`~/Library/Application Support/gmux/accounts/*.json`, permisos 600). Nada pasa por servidores de terceros: gmux habla directo con las APIs de Google.
+Tokens are stored **only on your machine** (`~/Library/Application Support/gmux/accounts/*.json`, mode `600`). Nothing goes through third-party servers: `gmux` talks directly to Google's APIs.
 
-## Requisitos
+## Requirements
 
-| Qué | Para qué | Cómo instalarlo (macOS) |
+| What | Why | How to install (macOS) |
 |---|---|---|
-| **Rust** (stable, ≥ 1.80) con `cargo` | Compilar gmux | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
-| **git** | Clonar el repo | Viene con las Xcode Command Line Tools: `xcode-select --install` |
-| **Cuenta de Google Cloud** (gratis) | Crear tu propio cliente OAuth | <https://console.cloud.google.com/> |
-| **Claude Code** y/o **Claude Desktop** | Usar las herramientas | <https://claude.com/download> |
-| _Opcional:_ `gh` (GitHub CLI) | Clonar o pushear con tu sesión de GitHub | `brew install gh` |
-| _Opcional:_ Node.js | Probar el servidor con MCP Inspector | `brew install node` |
+| **Rust** (stable, ≥ 1.80) with `cargo` | Build `gmux` | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| **git** | Clone the repository | Included with Xcode Command Line Tools: `xcode-select --install` |
+| **Google Cloud account** (free) | Create your own OAuth client | <https://console.cloud.google.com/> |
+| **Claude Code** and/or **Claude Desktop** | Use the MCP tools | <https://claude.com/download> |
+| _Optional:_ `gh` (GitHub CLI) | Clone or push using your GitHub session | `brew install gh` |
+| _Optional:_ Node.js | Test the server with MCP Inspector | `brew install node` |
 
 ---
 
-## 1. Crear el cliente OAuth en Google Cloud (una sola vez, ~10 min)
+## 1. Create the OAuth client in Google Cloud (one-time setup, ~10 min)
 
-1. Entrá a <https://console.cloud.google.com/> y creá un proyecto nuevo, por ejemplo "gmux".
-2. **APIs y servicios → Biblioteca**: habilitá estas cuatro APIs:
+1. Go to <https://console.cloud.google.com/> and create a new project, e.g., "gmux".
+2. **APIs & Services → Library**: enable these four APIs:
    - Gmail API
    - Google Calendar API
    - Google Drive API
    - Google Sheets API
-3. **Google Auth Platform → Branding**: nombre de la app "gmux" y tu email de soporte.
-4. **Audiencia**: elegí tipo **Externo** y agregá como *usuarios de prueba* todas las cuentas que vas a conectar.
-5. **Importante:** en la misma sección *Audiencia*, tocá **Publicar app** para pasarla a "En producción". Si la dejás en "Prueba", Google vence los tokens cada 7 días y tendrías que volver a autorizar todas las semanas. No hace falta verificar la app para uso personal: al autorizar vas a ver el aviso *"Google no verificó esta app"*, y tenés que tocar **Avanzado → Ir a gmux**.
-6. **Clientes → Crear cliente → Tipo: App de escritorio**. Descargá el JSON.
-7. Guardalo en la ruta que muestra `gmux path` (en macOS):
+3. **Google Auth Platform → Branding**: set the app name to "gmux" and add your support email.
+4. **Audience**: choose **External** and add all the accounts you plan to connect as *test users*.
+5. **Important:** in the same *Audience* section, click **Publish app** to move it to "In production". If you leave it in "Testing", Google expires refresh tokens every 7 days and you would have to re-authorize every week. You don't need to submit the app for verification for personal use: when authorizing, you will see the *"Google hasn't verified this app"* warning — click **Advanced → Go to gmux (unsafe)**.
+6. **Clients → Create client → Application type: Desktop app**. Download the JSON file.
+7. Save it to the path shown by `gmux path` (on macOS):
 
    ```bash
    mkdir -p ~/Library/Application\ Support/gmux
    mv ~/Downloads/client_secret_*.json ~/Library/Application\ Support/gmux/client_secret.json
    ```
 
-> **Cuentas de trabajo (Google Workspace):** puede que el administrador tenga que permitir la app. Si al autorizar te aparece "acceso bloqueado", pedíselo a IT.
+> **Work accounts (Google Workspace):** your administrator may need to allow the app. If you see "Access blocked" when authorizing, ask your IT admin to approve it.
 
-## 2. Compilar e instalar
+## 2. Build and install
 
 ```bash
 git clone https://github.com/Amaterazu7/gmux.git
 cd gmux
-cargo install --path .        # deja el binario en ~/.cargo/bin/gmux
+cargo install --path .        # installs the binary to ~/.cargo/bin/gmux
 gmux --version
 ```
 
-## 3. Agregar tus cuentas
+## 3. Add your accounts
 
 ```bash
-gmux add personal --email tu.cuenta@gmail.com
-gmux add trabajo  --email tu@empresa.com
+gmux add personal --email your.account@gmail.com
+gmux add work     --email you@company.com
 gmux list
-gmux check        # verifica que cada cuenta pueda obtener un token
+gmux check        # verifies that each account can obtain a valid token
 ```
 
-Cada `add` abre el navegador. Elegí la cuenta correcta y **tildá todos los permisos**. Podés agregar todas las cuentas que quieras. Con `gmux remove <alias>` borrás una.
+Each `add` command opens your browser. Pick the corresponding account and **check all permission boxes**. You can add as many accounts as you want. Use `gmux remove <alias>` to remove one.
 
-## 4. Registrarlo en Claude
+## 4. Register with Claude
 
-**Claude Code** (disponible en todos tus proyectos):
+**Claude Code** (available across all your projects):
 
 ```bash
 claude mcp add --scope user gmux -- "$HOME/.cargo/bin/gmux" serve
 ```
 
-Después, dentro de Claude Code, `/mcp` debería mostrar `gmux` conectado con 10 herramientas.
+Then, inside Claude Code, `/mcp` should show `gmux` connected with 10 tools.
 
-**Claude Desktop**: editá `~/Library/Application Support/Claude/claude_desktop_config.json`:
+**Claude Desktop**: edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "gmux": {
-      "command": "/Users/TU_USUARIO/.cargo/bin/gmux",
+      "command": "/Users/YOUR_USERNAME/.cargo/bin/gmux",
       "args": ["serve"]
     }
   }
 }
 ```
 
-Reiniciá Claude Desktop. También tenés que reiniciarlo cada vez que agregues una cuenta nueva.
+Restart Claude Desktop. You also need to restart it whenever you add a new account.
 
-## 5. Ejemplos de uso
+## 5. Usage examples
 
-- "¿Qué mails sin leer tengo en todas mis cuentas?"
-- "Buscá en *trabajo* el último mail de Nindar y armá un borrador de respuesta."
-- "Mostrame la agenda de esta semana de personal y trabajo juntas."
-- "Buscá en Drive de todas las cuentas el Sheet de presupuesto y leelo."
+- "What unread emails do I have across all my accounts?"
+- "Search *work* for the latest email from Nindar and draft a reply."
+- "Show me this week's schedule combining personal and work."
+- "Search Drive across all accounts for the budget Sheet and read it."
 
-## Notas y límites
+## Notes and limitations
 
-- **Sin envío.** El scope `gmail.compose` técnicamente permitiría enviar, pero gmux no expone ninguna herramienta para hacerlo: los borradores se revisan y se envían desde Gmail.
-- **Calendar y Drive son de solo lectura.** Para crear eventos, agregá el scope `calendar.events` en `src/auth.rs`, sumá la herramienta y volvé a correr `gmux add` en cada cuenta.
-- **Sheets:** si la Sheets API no está habilitada, gmux exporta solo la primera hoja como CSV y te avisa.
-- **Si una cuenta falla con `invalid_grant`**, el token fue revocado o venció: corré `gmux add <alias>` otra vez.
-- **Para revocar el acceso por completo:** <https://myaccount.google.com/permissions>.
-- **Si convive con el conector oficial de Gmail en Claude**, Claude puede usar cualquiera de los dos. Para una cuenta concreta, pedí explícitamente "usá gmux".
+- **No sending.** The `gmail.compose` scope technically allows sending, but `gmux` exposes no tool to do so: drafts are reviewed and sent manually from Gmail.
+- **Calendar and Drive are read-only.** To create events, add the `calendar.events` scope in `src/auth.rs`, add the corresponding tool, and re-run `gmux add` for each account.
+- **Sheets:** if the Sheets API is not enabled, `gmux` falls back to exporting only the first tab as CSV and lets you know.
+- **If an account fails with `invalid_grant`**, the token was revoked or expired: run `gmux add <alias>` again.
+- **To revoke access completely:** <https://myaccount.google.com/permissions>.
+- **If used alongside Claude's official Gmail connector**, Claude may pick either one. To target a specific account or force `gmux`, explicitly ask to "use gmux".
 
-## Cómo correrlo (desarrollo)
+## Running for development
 
 ```bash
-cargo build                         # compila en modo debug (target/debug/gmux)
-cargo run -- path                   # muestra las rutas de configuración
-cargo run -- list                   # lista las cuentas
-cargo run -- serve                  # inicia el servidor MCP (espera JSON-RPC por stdin)
-cargo test                          # tests unitarios (MIME, PKCE, parsing, fechas, esquemas)
+cargo build                         # debug build (target/debug/gmux)
+cargo run -- path                   # show configuration paths
+cargo run -- list                   # list configured accounts
+cargo run -- serve                  # start MCP server (reads JSON-RPC from stdin)
+cargo test                          # unit tests (MIME, PKCE, parsing, dates, schemas)
 cargo clippy --all-targets -- -D warnings
 cargo fmt
-cargo install --path .              # instala la versión release en ~/.cargo/bin/gmux
+cargo install --path .              # install release binary to ~/.cargo/bin/gmux
 ```
 
-**Usar otro directorio de configuración** (para pruebas, sin tocar tus cuentas reales):
+**Use a different configuration directory** (for testing without touching real accounts):
 
 ```bash
 GMUX_HOME=/tmp/gmux-test cargo run -- list
 ```
 
-**Probar el servidor a mano** (sin Claude):
+**Test the server manually** (without Claude):
 
 ```bash
 printf '%s\n' \
@@ -139,46 +139,46 @@ printf '%s\n' \
   | gmux serve
 ```
 
-**Probar con MCP Inspector** (interfaz web para llamar cada herramienta):
+**Test with MCP Inspector** (web UI to invoke each tool):
 
 ```bash
 npx @modelcontextprotocol/inspector "$HOME/.cargo/bin/gmux" serve
 ```
 
-Los logs del servidor salen por stderr. En Claude Code los ves con `claude --debug`; en Claude Desktop, en `~/Library/Logs/Claude/mcp-server-gmux.log`.
+Server logs are written to `stderr`. In Claude Code you can view them with `claude --debug`; in Claude Desktop, check `~/Library/Logs/Claude/mcp-server-gmux.log`.
 
-## Tecnologías
+## Tech stack
 
-- **Lenguaje:** Rust (edición 2021), desarrollado y probado con Rust 1.95.
-- **Protocolo:** [Model Context Protocol](https://modelcontextprotocol.io), transporte stdio. Implementado a mano sobre JSON-RPC 2.0, sin SDK.
-- **APIs de Google:** Gmail API v1, Calendar API v3, Drive API v3, Sheets API v4 y OAuth 2.0 (loopback + PKCE, RFC 7636).
-- **CI:** GitHub Actions (`fmt`, `clippy`, `test` en macOS, Linux y Windows).
+- **Language:** Rust (2021 edition), developed and tested with Rust 1.95.
+- **Protocol:** [Model Context Protocol](https://modelcontextprotocol.io) over `stdio` transport. Hand-rolled over JSON-RPC 2.0, no SDK.
+- **Google APIs:** Gmail API v1, Calendar API v3, Drive API v3, Sheets API v4, and OAuth 2.0 (loopback + PKCE, RFC 7636).
+- **CI:** GitHub Actions (`fmt`, `clippy`, `test` on macOS, Linux, and Windows).
 
-| Crate | Uso |
+| Crate | Purpose |
 |---|---|
-| `tokio` | Runtime async, stdio, servidor TCP para el callback de OAuth |
-| `reqwest` (rustls) | Cliente HTTP hacia Google |
-| `serde`, `serde_json` | JSON: protocolo MCP y respuestas de Google |
+| `tokio` | Async runtime, stdio, TCP server for OAuth callback |
+| `reqwest` (rustls) | HTTP client for Google APIs |
+| `serde`, `serde_json` | JSON serialization for MCP protocol and Google responses |
 | `clap` | CLI (`add`, `list`, `remove`, `check`, `path`, `serve`) |
-| `futures` | Consultas en paralelo a varias cuentas (`join_all`) |
-| `base64`, `sha2`, `rand` | Desafío PKCE, `state` OAuth, codificación MIME y base64url de Gmail |
-| `url` | Construir y parsear URLs y query strings |
-| `chrono` | Fechas RFC3339 y hora local para Calendar |
-| `dirs` | Ruta de configuración según el sistema operativo |
-| `anyhow` | Manejo de errores con contexto |
+| `futures` | Parallel fan-out queries across multiple accounts (`join_all`) |
+| `base64`, `sha2`, `rand` | PKCE challenge, OAuth `state`, MIME encoding, and Gmail base64url |
+| `url` | Building and parsing URLs and query strings |
+| `chrono` | RFC3339 timestamps and local timezone handling for Calendar |
+| `dirs` | OS-specific configuration directory paths |
+| `anyhow` | Contextual error handling |
 
-## Estructura del proyecto
+## Project structure
 
 ```
 src/
-├── main.rs      CLI
-├── mcp.rs       servidor MCP: herramientas, esquemas, despacho
-├── google.rs    hub multi-cuenta: resolución de alias, tokens, fan-out en paralelo
-├── auth.rs      OAuth loopback + PKCE, refresh de tokens
-├── config.rs    rutas, client_secret.json, almacenamiento de cuentas
-├── gmail.rs     búsqueda, lectura, borradores (MIME)
-├── calendar.rs  calendarios y eventos
-└── drive.rs     búsqueda y lectura (Docs, Sheets, Slides, texto)
+├── main.rs      CLI entrypoint
+├── mcp.rs       MCP server: tools, schemas, dispatch
+├── google.rs    multi-account hub: alias resolution, tokens, parallel fan-out
+├── auth.rs      OAuth loopback + PKCE, token refresh
+├── config.rs    paths, client_secret.json, account storage
+├── gmail.rs     search, read, drafts (MIME)
+├── calendar.rs  calendars and events
+└── drive.rs     search and read (Docs, Sheets, Slides, plain text)
 ```
 
-Las decisiones de diseño, el estado actual y el roadmap están en [`plan-gmux.md`](plan-gmux.md).
+Design decisions, current status, and roadmap are documented in [`plan-gmux.md`](plan-gmux.md) (in Spanish).

@@ -25,7 +25,7 @@ pub const SCOPES: &[&str] = &[
 ];
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 
 #[derive(Deserialize)]
@@ -132,11 +132,12 @@ pub async fn login(
 /// Pide un access token nuevo usando el refresh token.
 pub async fn refresh(
     http: &reqwest::Client,
+    token_url: &str,
     secret: &ClientSecret,
     refresh_token: &str,
 ) -> Result<TokenResponse> {
     let resp = http
-        .post(TOKEN_URL)
+        .post(token_url)
         .form(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),

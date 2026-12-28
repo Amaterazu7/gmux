@@ -101,7 +101,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "calendar_list_events",
-            "description": "Lista eventos en un rango de fechas (por defecto: desde ahora hasta 7 días). Acepta fechas RFC3339 (2026-09-28T00:00:00-03:00) o solo fecha (2026-09-28, en hora local).",
+            "description": "Lista eventos en un rango de fechas (por defecto: desde ahora; sin time_max, 7 días desde time_min). Acepta fechas RFC3339 (2026-09-28T00:00:00-03:00) o solo fecha (2026-09-28, en hora local).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -203,6 +203,22 @@ pub fn normalize_time(input: Option<&str>, default: chrono::DateTime<Utc>) -> Re
     }
 }
 
+/// Rango de fechas para listar eventos. Sin `time_max`, son 7 días desde el inicio pedido
+/// (no desde ahora: con una fecha de inicio lejana, el rango quedaba al revés).
+fn event_range(
+    time_min: Option<&str>,
+    time_max: Option<&str>,
+    now: chrono::DateTime<Utc>,
+) -> Result<(String, String)> {
+    let min = normalize_time(time_min, now)?;
+    let start = chrono::DateTime::parse_from_rfc3339(&min)?;
+    let max = normalize_time(time_max, start.to_utc() + Duration::days(7))?;
+    if chrono::DateTime::parse_from_rfc3339(&max)? <= start {
+        bail!("time_max ({max}) tiene que ser posterior a time_min ({min})");
+    }
+    Ok((min, max))
+}
+
 pub async fn call_tool(hub: &Hub, name: &str, args: &Value) -> Result<Value> {
     let account = s(args, "account").unwrap_or("all");
     match name {
@@ -248,13 +264,14 @@ pub async fn call_tool(hub: &Hub, name: &str, args: &Value) -> Result<Value> {
             .await
         }
         "calendar_list_events" => {
-            let now = Utc::now();
+            let (time_min, time_max) =
+                event_range(s(args, "time_min"), s(args, "time_max"), Utc::now())?;
             let q = EventQuery {
                 calendar_id: s(args, "calendar_id")
                     .filter(|c| !c.is_empty())
                     .unwrap_or("primary"),
-                time_min: normalize_time(s(args, "time_min"), now)?,
-                time_max: normalize_time(s(args, "time_max"), now + Duration::days(7))?,
+                time_min,
+                time_max,
                 text: s(args, "query"),
                 max: num(args, "max_results", 50, 1, 250) as u32,
                 time_zone: s(args, "time_zone").filter(|t| !t.is_empty()),
@@ -425,5 +442,29 @@ mod tests {
             .unwrap()
             .starts_with("2026-09-28T00:00:00"));
         assert!(normalize_time(Some("mañana"), d).is_err());
+    }
+
+    #[test]
+    fn event_range_defaults_to_a_week_from_the_start() {
+        let now = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+        assert_eq!(
+            event_range(None, None, now).unwrap(),
+            ("2026-01-02T03:04:05Z".into(), "2026-01-09T03:04:05Z".into())
+        );
+        // Una fecha de inicio lejana no puede dejar el rango al revés.
+        assert_eq!(
+            event_range(Some("2026-06-01T09:00:00-03:00"), None, now).unwrap(),
+            (
+                "2026-06-01T09:00:00-03:00".into(),
+                "2026-06-08T12:00:00Z".into()
+            )
+        );
+    }
+
+    #[test]
+    fn event_range_rejects_inverted_ranges() {
+        let now = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+        let err = event_range(Some("2026-06-02"), Some("2026-06-01"), now).unwrap_err();
+        assert!(err.to_string().contains("posterior"), "{err}");
     }
 }

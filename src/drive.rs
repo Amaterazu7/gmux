@@ -4,8 +4,6 @@ use crate::google::{truncate, Account, Hub, Query};
 use anyhow::Result;
 use serde_json::{json, Value};
 
-const BASE: &str = "https://www.googleapis.com/drive/v3/files";
-const SHEETS: &str = "https://sheets.googleapis.com/v4/spreadsheets";
 const FIELDS: &str = "id,name,mimeType,modifiedTime,size,webViewLink,owners(emailAddress)";
 
 fn enc(s: &str) -> String {
@@ -60,7 +58,7 @@ pub async fn search(
     if !has_text {
         q.push(("orderBy", "modifiedTime desc".into()));
     }
-    let v = hub.get_json(acc, BASE, &q).await?;
+    let v = hub.get_json(acc, &hub.urls.drive, &q).await?;
     let files: Vec<Value> = v["files"]
         .as_array()
         .map(|a| a.iter().map(compact).collect())
@@ -74,10 +72,11 @@ async fn read_spreadsheet(
     id: &str,
     sheet: Option<&str>,
 ) -> Result<Value> {
+    let sheets = &hub.urls.sheets;
     let meta = hub
         .get_json(
             acc,
-            &format!("{SHEETS}/{}", enc(id)),
+            &format!("{sheets}/{}", enc(id)),
             &vec![("fields", "sheets.properties.title".into())],
         )
         .await?;
@@ -98,7 +97,7 @@ async fn read_spreadsheet(
         q.push(("ranges", format!("'{}'", t.replace('\'', "''"))));
     }
     let v = hub
-        .get_json(acc, &format!("{SHEETS}/{}/values:batchGet", enc(id)), &q)
+        .get_json(acc, &format!("{sheets}/{}/values:batchGet", enc(id)), &q)
         .await?;
     let mut text = String::new();
     if let Some(ranges) = v["valueRanges"].as_array() {
@@ -132,7 +131,7 @@ pub async fn read_file(
     sheet: Option<&str>,
     max_chars: usize,
 ) -> Result<Value> {
-    let url = format!("{BASE}/{}", enc(id));
+    let url = format!("{}/{}", hub.urls.drive, enc(id));
     let meta = hub
         .get_json(
             acc,

@@ -10,8 +10,10 @@ A local [MCP](https://modelcontextprotocol.io) server written in Rust that conne
 | `gmail_search` | Searches using Gmail syntax (`is:unread`, `from:`, `newer_than:7d`…) | ✅ |
 | `gmail_read_message` / `gmail_read_thread` | Reads a single email or an entire thread | n/a |
 | `gmail_create_draft` | Creates a **draft** (never sends); with `reply_to_message_id` replies in-thread | n/a |
-| `calendar_list_calendars` / `calendar_list_events` / `calendar_get_event` | Calendar access, read-only | ✅ |
-| `drive_search` / `drive_read_file` | Searches and reads Docs, Sheets (all tabs), Slides, and text files | ✅ |
+| `calendar_list_calendars` / `calendar_list_events` | Calendars and events, read-only | ✅ |
+| `calendar_get_event` | Full details of a single event | n/a |
+| `drive_search` | Searches files by name and content | ✅ |
+| `drive_read_file` | Reads Docs, Sheets (all tabs), Slides, and text files | n/a |
 
 Tokens are stored **only on your machine** (`~/Library/Application Support/gmux/accounts/*.json`, mode `600`). Nothing goes through third-party servers: `gmux` talks directly to Google's APIs.
 
@@ -19,7 +21,7 @@ Tokens are stored **only on your machine** (`~/Library/Application Support/gmux/
 
 | What | Why | How to install (macOS) |
 |---|---|---|
-| **Rust** (stable, ≥ 1.80) with `cargo` | Build `gmux` | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| **Rust** (stable, ≥ 1.88) with `cargo` | Build `gmux` | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
 | **git** | Clone the repository | Included with Xcode Command Line Tools: `xcode-select --install` |
 | **Google Cloud account** (free) | Create your own OAuth client | <https://console.cloud.google.com/> |
 | **Claude Code** and/or **Claude Desktop** | Use the MCP tools | <https://claude.com/download> |
@@ -117,7 +119,7 @@ cargo build                         # debug build (target/debug/gmux)
 cargo run -- path                   # show configuration paths
 cargo run -- list                   # list configured accounts
 cargo run -- serve                  # start MCP server (reads JSON-RPC from stdin)
-cargo test                          # unit tests (MIME, PKCE, parsing, dates, schemas)
+cargo test                          # unit tests + end-to-end tests against a fake Google server
 cargo clippy --all-targets -- -D warnings
 cargo fmt
 cargo install --path .              # install release binary to ~/.cargo/bin/gmux
@@ -166,6 +168,7 @@ Server logs are written to `stderr`. In Claude Code you can view them with `clau
 | `chrono` | RFC3339 timestamps and local timezone handling for Calendar |
 | `dirs` | OS-specific configuration directory paths |
 | `anyhow` | Contextual error handling |
+| `wiremock` (tests only) | Fake Google server |
 
 ## Project structure
 

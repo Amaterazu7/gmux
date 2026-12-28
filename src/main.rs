@@ -7,6 +7,8 @@ mod drive;
 mod gmail;
 mod google;
 mod mcp;
+#[cfg(test)]
+mod tests;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -58,7 +60,7 @@ async fn run() -> Result<()> {
             let secret = config::load_client_secret()?;
             let http = google::http_client()?;
             let acc = auth::login(&http, &secret, &alias, email.as_deref()).await?;
-            config::save_account(&acc)?;
+            config::save_account(&config::accounts_dir()?, &acc)?;
             let missing: Vec<&str> = auth::SCOPES
                 .iter()
                 .filter(|s| s.starts_with("https://") && !acc.scopes.iter().any(|g| g == *s))
@@ -78,7 +80,7 @@ async fn run() -> Result<()> {
             println!("Reiniciá Claude para que tome la cuenta nueva.");
         }
         Cmd::List => {
-            let accs = config::load_accounts()?;
+            let accs = config::load_accounts(&config::accounts_dir()?)?;
             if accs.is_empty() {
                 println!("No hay cuentas. Agregá una con: gmux add <alias>");
             }
@@ -87,7 +89,7 @@ async fn run() -> Result<()> {
             }
         }
         Cmd::Remove { alias } => {
-            if config::remove_account(&alias)? {
+            if config::remove_account(&config::accounts_dir()?, &alias)? {
                 println!("✔ Cuenta \"{alias}\" eliminada. Para revocar el acceso también en Google: https://myaccount.google.com/permissions");
             } else {
                 println!("No existe la cuenta \"{alias}\"");

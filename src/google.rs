@@ -6,6 +6,7 @@ use anyhow::{bail, Context, Result};
 use futures::future::join_all;
 use serde_json::{json, Value};
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -21,9 +22,32 @@ impl Account {
     }
 }
 
+/// URLs base de Google. Son configurables para poder probar contra un servidor falso.
+pub struct Endpoints {
+    pub token: String,
+    pub gmail: String,
+    pub calendar: String,
+    pub drive: String,
+    pub sheets: String,
+}
+
+impl Default for Endpoints {
+    fn default() -> Self {
+        Self {
+            token: auth::TOKEN_URL.into(),
+            gmail: "https://gmail.googleapis.com/gmail/v1/users/me".into(),
+            calendar: "https://www.googleapis.com/calendar/v3".into(),
+            drive: "https://www.googleapis.com/drive/v3/files".into(),
+            sheets: "https://sheets.googleapis.com/v4/spreadsheets".into(),
+        }
+    }
+}
+
 pub struct Hub {
     http: reqwest::Client,
     secret: ClientSecret,
+    accounts_dir: PathBuf,
+    pub urls: Endpoints,
     accounts: Vec<Arc<Account>>,
 }
 
@@ -31,8 +55,15 @@ pub type Query = Vec<(&'static str, String)>;
 
 impl Hub {
     pub fn load() -> Result<Self> {
-        let secret = config::load_client_secret()?;
-        let accounts = config::load_accounts()?
+        Self::new(
+            config::load_client_secret()?,
+            config::accounts_dir()?,
+            Endpoints::default(),
+        )
+    }
+
+    pub fn new(secret: ClientSecret, accounts_dir: PathBuf, urls: Endpoints) -> Result<Self> {
+        let accounts = config::load_accounts(&accounts_dir)?
             .into_iter()
             .map(|s| {
                 Arc::new(Account {
@@ -45,6 +76,8 @@ impl Hub {
         Ok(Self {
             http: http_client()?,
             secret,
+            accounts_dir,
+            urls,
             accounts,
         })
     }
@@ -107,26 +140,53 @@ impl Hub {
         Ok(v.into_iter().next().unwrap())
     }
 
+    /// Lee la cuenta del disco, que es la fuente de verdad: otro proceso pudo haberla
+    /// eliminado (`gmux remove`) o reautorizado (`gmux add`) con el servidor abierto.
+    fn stored(&self, acc: &Account) -> Result<StoredAccount> {
+        config::load_account(&self.accounts_dir, &acc.alias)?.with_context(|| {
+            format!(
+                "la cuenta \"{}\" ya no está configurada en gmux; volvé a agregarla con `gmux add {}`",
+                acc.alias, acc.alias
+            )
+        })
+    }
+
     /// Devuelve un access token válido, refrescándolo si hace falta.
     pub async fn token(&self, acc: &Account) -> Result<String> {
         let mut st = acc.state.lock().await;
-        if let Some(t) = &st.access_token {
-            if st.expires_at > auth::now() + 60 {
-                return Ok(t.clone());
+        loop {
+            let disk = self.stored(acc)?;
+            if disk.refresh_token != st.refresh_token {
+                *st = disk;
             }
-        }
-        let tok = auth::refresh(&self.http, &self.secret, &st.refresh_token)
+            if let Some(t) = &st.access_token {
+                if st.expires_at > auth::now() + 60 {
+                    return Ok(t.clone());
+                }
+            }
+            let tok = auth::refresh(
+                &self.http,
+                &self.urls.token,
+                &self.secret,
+                &st.refresh_token,
+            )
             .await
             .with_context(|| format!("cuenta \"{}\"", acc.alias))?;
-        st.access_token = Some(tok.access_token.clone());
-        st.expires_at = auth::now() + tok.expires_in.unwrap_or(3600);
-        if let Some(rt) = tok.refresh_token {
-            st.refresh_token = rt;
+            // Mientras esperábamos a Google la cuenta pudo eliminarse o reautorizarse:
+            // en ese caso no hay que revivirla ni pisar el token nuevo.
+            if self.stored(acc)?.refresh_token != st.refresh_token {
+                continue;
+            }
+            st.access_token = Some(tok.access_token.clone());
+            st.expires_at = auth::now() + tok.expires_in.unwrap_or(3600);
+            if let Some(rt) = tok.refresh_token {
+                st.refresh_token = rt;
+            }
+            if let Err(e) = config::save_account(&self.accounts_dir, &st) {
+                eprintln!("gmux: no pude guardar el token de {}: {e}", acc.alias);
+            }
+            return Ok(tok.access_token);
         }
-        if let Err(e) = config::save_account(&st) {
-            eprintln!("gmux: no pude guardar el token de {}: {e}", acc.alias);
-        }
-        Ok(tok.access_token)
     }
 
     async fn send(&self, acc: &Account, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {

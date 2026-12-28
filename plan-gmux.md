@@ -2,7 +2,7 @@
 
 Este documento sirve para retomar el proyecto en otro momento, sea con o sin Claude. Explica qué es gmux, qué decisiones se tomaron y por qué, en qué estado está y cómo seguir. Las instrucciones de instalación y uso están en el [README](README.md).
 
-_Última actualización: 27/10/2026_
+_Última actualización: 28/12/2026_
 
 ---
 
@@ -24,19 +24,22 @@ Objetivo final: tener las cuentas separadas, pero todas accesibles desde Claude 
 |---|---|
 | Código v0.1.0 (10 herramientas MCP + CLI) | ✅ Escrito |
 | Compila sin advertencias (`cargo clippy -D warnings`) | ✅ (Linux, Rust 1.95) |
-| Tests unitarios (8) | ✅ Pasan |
+| Tests unitarios y de punta a punta contra un Google simulado (20) | ✅ Pasan |
 | Handshake MCP (`initialize`, `tools/list`, `tools/call`) | ✅ Probado con cuentas falsas |
 | Errores aislados por cuenta con `all` | ✅ Probado |
 | Prueba contra las APIs reales de Google | ❌ **Pendiente.** Nunca se ejecutó contra Google real |
 | Compilado en la Mac (arm64) | ❌ Pendiente |
 | Cliente OAuth en Google Cloud | ❌ Pendiente |
-| Repo `github.com/Amaterazu7/gmux` | ⚠️ Creado (público) pero **vacío**: falta el primer `git push` |
-| CI (GitHub Actions: macOS, Linux, Windows) | ⚠️ Configurado; corre recién con el primer push |
+| Repo `github.com/Amaterazu7/gmux` | ✅ Publicado |
+| CI (GitHub Actions: macOS, Linux, Windows) | ✅ En verde |
 
 **Bugs corregidos**
+- _28/12/2026:_ con el servidor abierto, una cuenta eliminada con `gmux remove` volvía a aparecer al refrescar su token, y una reautorizada con `gmux add` perdía el token nuevo. Ahora el archivo en disco es la fuente de verdad.
+- _28/12/2026:_ en los borradores, los nombres con acentos de To, Cc y Bcc iban sin codificar (RFC 2047), y los asuntos largos iban en un solo bloque de más de 75 caracteres.
+- _28/12/2026:_ `calendar_list_events` con un `time_min` lejano y sin `time_max` pedía un rango al revés. Ahora son 7 días desde `time_min`.
 - _27/10/2026:_ al cerrarse stdin con respuestas pendientes, `gmux serve` terminaba antes de escribirlas y entraba en pánico ("JoinHandle polled after completion"). Ahora espera a que terminen todas las tareas (`JoinSet`). Con Claude no pasaba, porque mantiene stdin abierto, pero sí al probar a mano con `printf … | gmux serve`.
 
-El repo local está en `~/Workspace/gmux`, con el commit inicial hecho y el remoto `origin` configurado.
+El repo local está en `~/Workspace/gmux`, con el remoto `origin` configurado.
 
 ## 3. Decisiones tomadas (y por qué)
 
@@ -90,8 +93,8 @@ Claude Code / Desktop
 
 ## 6. Próximos pasos (en orden)
 
-1. [ ] **Subir el código.** En `~/Workspace/gmux`: `gh auth setup-git && git push -u origin main`. Otra opción es instalar la app de Claude en GitHub para que Claude pueda pushear.
-2. [ ] **Verificar la CI** en la pestaña *Actions* del repo. Si falla en Windows o macOS, corregirla.
+1. [x] **Subir el código.** En `~/Workspace/gmux`: `gh auth setup-git && git push -u origin main`. Otra opción es instalar la app de Claude en GitHub para que Claude pueda pushear.
+2. [x] **Verificar la CI** en la pestaña *Actions* del repo. Si falla en Windows o macOS, corregirla.
 3. [ ] **Crear el proyecto y el cliente OAuth** en Google Cloud (README §1). Habilitar las 4 APIs y publicar la app en producción.
 4. [ ] **Compilar en la Mac:** `cargo install --path .` y después `gmux --version`.
 5. [ ] **Agregar las cuentas:** `gmux add personal`, `gmux add trabajo`… y después `gmux check`.
@@ -112,7 +115,7 @@ Claude Code / Desktop
 - **R1. Tokens en el llavero del sistema** (crate `keyring`) en lugar de JSON en disco.
 - **R2. Paginación** (`page_token`) en búsquedas de Gmail y Drive y en eventos.
 - **R3. Recargar cuentas en caliente**, para no tener que reiniciar Claude después de `gmux add`.
-- **R4. Tests de integración** con un servidor HTTP falso (crate `wiremock`) para Gmail, Calendar y Drive.
+- **R4. Tests de integración** con un servidor HTTP falso (crate `wiremock`). Hecho para tokens, borradores y Calendar; falta Drive y Sheets.
 - **R5. Releases con binarios precompilados** (GitHub Actions + `cargo-dist`) y una fórmula de Homebrew, para que otros no necesiten Rust.
 
 **Prioridad media**

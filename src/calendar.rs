@@ -4,8 +4,6 @@ use crate::google::{truncate, Account, Hub, Query};
 use anyhow::Result;
 use serde_json::{json, Value};
 
-const BASE: &str = "https://www.googleapis.com/calendar/v3";
-
 fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
@@ -59,6 +57,7 @@ pub struct EventQuery<'a> {
 }
 
 pub async fn list_events(hub: &Hub, acc: &Account, q: &EventQuery<'_>) -> Result<Value> {
+    let base = &hub.urls.calendar;
     let mut query: Query = vec![
         ("singleEvents", "true".into()),
         ("orderBy", "startTime".into()),
@@ -75,7 +74,7 @@ pub async fn list_events(hub: &Hub, acc: &Account, q: &EventQuery<'_>) -> Result
     let v = hub
         .get_json(
             acc,
-            &format!("{BASE}/calendars/{}/events", enc(q.calendar_id)),
+            &format!("{base}/calendars/{}/events", enc(q.calendar_id)),
             &query,
         )
         .await?;
@@ -103,11 +102,12 @@ pub async fn get_event(
     calendar_id: &str,
     event_id: &str,
 ) -> Result<Value> {
+    let base = &hub.urls.calendar;
     let e = hub
         .get_json(
             acc,
             &format!(
-                "{BASE}/calendars/{}/events/{}",
+                "{base}/calendars/{}/events/{}",
                 enc(calendar_id),
                 enc(event_id)
             ),
@@ -121,8 +121,9 @@ pub async fn get_event(
 }
 
 pub async fn list_calendars(hub: &Hub, acc: &Account) -> Result<Value> {
+    let base = &hub.urls.calendar;
     let v = hub
-        .get_json(acc, &format!("{BASE}/users/me/calendarList"), &vec![])
+        .get_json(acc, &format!("{base}/users/me/calendarList"), &vec![])
         .await?;
     let cals: Vec<Value> = v["items"]
         .as_array()

@@ -10,8 +10,10 @@ Servidor [MCP](https://modelcontextprotocol.io) local, escrito en Rust, que cone
 | `gmail_search` | Busca con la sintaxis de Gmail (`is:unread`, `from:`, `newer_than:7d`…) | ✅ |
 | `gmail_read_message` / `gmail_read_thread` | Lee un correo o un hilo completo | n/a |
 | `gmail_create_draft` | Crea un **borrador** (nunca envía); con `reply_to_message_id` responde dentro del hilo | n/a |
-| `calendar_list_calendars` / `calendar_list_events` / `calendar_get_event` | Agenda, en modo solo lectura | ✅ |
-| `drive_search` / `drive_read_file` | Busca y lee Docs, Sheets (todas las hojas), Slides y archivos de texto | ✅ |
+| `calendar_list_calendars` / `calendar_list_events` | Calendarios y eventos, en modo solo lectura | ✅ |
+| `calendar_get_event` | Detalle completo de un evento | n/a |
+| `drive_search` | Busca archivos por nombre y contenido | ✅ |
+| `drive_read_file` | Lee Docs, Sheets (todas las hojas), Slides y archivos de texto | n/a |
 
 Los tokens se guardan **solo en tu máquina** (`~/Library/Application Support/gmux/accounts/*.json`, permisos 600). Nada pasa por servidores de terceros: gmux habla directo con las APIs de Google.
 
@@ -19,7 +21,7 @@ Los tokens se guardan **solo en tu máquina** (`~/Library/Application Support/gm
 
 | Qué | Para qué | Cómo instalarlo (macOS) |
 |---|---|---|
-| **Rust** (stable, ≥ 1.80) con `cargo` | Compilar gmux | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| **Rust** (stable, ≥ 1.88) con `cargo` | Compilar gmux | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
 | **git** | Clonar el repo | Viene con las Xcode Command Line Tools: `xcode-select --install` |
 | **Cuenta de Google Cloud** (gratis) | Crear tu propio cliente OAuth | <https://console.cloud.google.com/> |
 | **Claude Code** y/o **Claude Desktop** | Usar las herramientas | <https://claude.com/download> |
@@ -117,7 +119,7 @@ cargo build                         # compila en modo debug (target/debug/gmux)
 cargo run -- path                   # muestra las rutas de configuración
 cargo run -- list                   # lista las cuentas
 cargo run -- serve                  # inicia el servidor MCP (espera JSON-RPC por stdin)
-cargo test                          # tests unitarios (MIME, PKCE, parsing, fechas, esquemas)
+cargo test                          # tests unitarios y de punta a punta contra un Google simulado
 cargo clippy --all-targets -- -D warnings
 cargo fmt
 cargo install --path .              # instala la versión release en ~/.cargo/bin/gmux
@@ -166,6 +168,7 @@ Los logs del servidor salen por stderr. En Claude Code los ves con `claude --deb
 | `chrono` | Fechas RFC3339 y hora local para Calendar |
 | `dirs` | Ruta de configuración según el sistema operativo |
 | `anyhow` | Manejo de errores con contexto |
+| `wiremock` (solo tests) | Google simulado |
 
 ## Estructura del proyecto
 

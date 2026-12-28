@@ -83,8 +83,8 @@ pub fn validate_alias(alias: &str) -> Result<()> {
     Ok(())
 }
 
-fn account_path(alias: &str) -> Result<PathBuf> {
-    Ok(accounts_dir()?.join(format!("{alias}.json")))
+fn account_path(dir: &Path, alias: &str) -> PathBuf {
+    dir.join(format!("{alias}.json"))
 }
 
 fn ensure_private_dir(dir: &Path) -> Result<()> {
@@ -119,21 +119,32 @@ fn write_private(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub fn save_account(acc: &StoredAccount) -> Result<()> {
+/// Guarda la cuenta en `dir` (normalmente `accounts_dir()`), creándolo si hace falta.
+pub fn save_account(dir: &Path, acc: &StoredAccount) -> Result<()> {
     validate_alias(&acc.alias)?;
-    ensure_private_dir(&config_dir()?)?;
-    ensure_private_dir(&accounts_dir()?)?;
-    let path = account_path(&acc.alias)?;
+    ensure_private_dir(dir)?;
+    let path = account_path(dir, &acc.alias);
     let tmp = path.with_extension("json.tmp");
     write_private(&tmp, &serde_json::to_vec_pretty(acc)?)?;
     std::fs::rename(&tmp, &path)?;
     Ok(())
 }
 
-pub fn load_accounts() -> Result<Vec<StoredAccount>> {
-    let dir = accounts_dir()?;
+/// Lee una cuenta del disco. `None` si no existe (p. ej. se eliminó con `gmux remove`).
+pub fn load_account(dir: &Path, alias: &str) -> Result<Option<StoredAccount>> {
+    let path = account_path(dir, alias);
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("no pude leer {}", path.display())),
+    };
+    let acc = serde_json::from_str(&raw).with_context(|| format!("{} inválido", path.display()))?;
+    Ok(Some(acc))
+}
+
+pub fn load_accounts(dir: &Path) -> Result<Vec<StoredAccount>> {
     let mut out = Vec::new();
-    let entries = match std::fs::read_dir(&dir) {
+    let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
         Err(e) => return Err(e.into()),
@@ -153,9 +164,9 @@ pub fn load_accounts() -> Result<Vec<StoredAccount>> {
     Ok(out)
 }
 
-pub fn remove_account(alias: &str) -> Result<bool> {
+pub fn remove_account(dir: &Path, alias: &str) -> Result<bool> {
     validate_alias(alias)?;
-    let path = account_path(alias)?;
+    let path = account_path(dir, alias);
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),

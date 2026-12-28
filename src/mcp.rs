@@ -223,7 +223,7 @@ pub async fn call_tool(hub: &Hub, name: &str, args: &Value) -> Result<Value> {
     let account = s(args, "account").unwrap_or("all");
     match name {
         "list_accounts" => Ok(json!({
-            "accounts": hub.accounts().iter().map(|a| a.label()).collect::<Vec<_>>()
+            "accounts": hub.accounts()?.iter().map(|a| a.label()).collect::<Vec<_>>()
         })),
 
         "gmail_search" => {
@@ -380,7 +380,7 @@ pub async fn serve(hub: Hub) -> Result<()> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     eprintln!(
         "gmux: servidor MCP listo con {} cuenta(s)",
-        hub.accounts().len()
+        hub.accounts()?.len()
     );
 
     let mut tasks = tokio::task::JoinSet::new();

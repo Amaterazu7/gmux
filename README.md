@@ -96,7 +96,7 @@ Then, inside Claude Code, `/mcp` should show `gmux` connected with 10 tools.
 }
 ```
 
-Restart Claude Desktop. You also need to restart it whenever you add a new account.
+Restart Claude Desktop once. Accounts you add or remove later are picked up without restarting.
 
 ## 5. Usage examples
 

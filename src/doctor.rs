@@ -216,14 +216,15 @@ pub async fn run(secret_path: &Path, accounts_dir: PathBuf, urls: Endpoints) -> 
     report.sections.push((client, vec![check]));
 
     let hub = Hub::new(secret, accounts_dir.clone(), urls)?;
-    if hub.accounts().is_empty() {
+    let accounts = hub.accounts()?;
+    if accounts.is_empty() {
         report.sections.push((
             "Cuentas".into(),
             vec![fail("no hay ninguna. Agregá una con `gmux add <alias>`")],
         ));
     }
     let stored = config::load_accounts(&accounts_dir)?;
-    let checks = hub.accounts().iter().map(|a| {
+    let checks = accounts.iter().map(|a| {
         let granted = stored
             .iter()
             .find(|s| s.alias == a.alias)
@@ -231,7 +232,7 @@ pub async fn run(secret_path: &Path, accounts_dir: PathBuf, urls: Endpoints) -> 
         check_account(&hub, a, granted)
     });
     let results = join_all(checks).await;
-    for (acc, checks) in hub.accounts().iter().zip(results) {
+    for (acc, checks) in accounts.iter().zip(results) {
         let title = match &acc.email {
             Some(e) => format!("{} ({e})", acc.alias),
             None => acc.alias.clone(),

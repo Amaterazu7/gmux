@@ -38,8 +38,12 @@ struct ClientSecretFile {
 }
 
 pub fn load_client_secret() -> Result<ClientSecret> {
-    let path = client_secret_path()?;
-    let raw = std::fs::read_to_string(&path).with_context(|| {
+    Ok(read_client_secret(&client_secret_path()?)?.0)
+}
+
+/// Lee el cliente OAuth. El segundo valor indica si es de tipo "App de escritorio".
+pub fn read_client_secret(path: &Path) -> Result<(ClientSecret, bool)> {
+    let raw = std::fs::read_to_string(path).with_context(|| {
         format!(
             "no pude leer {}. Descargá el JSON del cliente OAuth (tipo \"App de escritorio\") \
              desde Google Cloud Console y guardalo en esa ruta",
@@ -47,8 +51,10 @@ pub fn load_client_secret() -> Result<ClientSecret> {
         )
     })?;
     let f: ClientSecretFile = serde_json::from_str(&raw).context("client_secret.json inválido")?;
+    let desktop = f.installed.is_some();
     f.installed
         .or(f.web)
+        .map(|s| (s, desktop))
         .context("client_secret.json no tiene la sección \"installed\" (¿creaste un cliente de tipo App de escritorio?)")
 }
 

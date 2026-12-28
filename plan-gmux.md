@@ -24,7 +24,7 @@ Objetivo final: tener las cuentas separadas, pero todas accesibles desde Claude 
 |---|---|
 | Código v0.1.0 (10 herramientas MCP + CLI) | ✅ Escrito |
 | Compila sin advertencias (`cargo clippy -D warnings`) | ✅ (Linux, Rust 1.95) |
-| Tests unitarios y de punta a punta contra un Google simulado (20) | ✅ Pasan |
+| Tests unitarios y de punta a punta contra un Google simulado (26) | ✅ Pasan |
 | Handshake MCP (`initialize`, `tools/list`, `tools/call`) | ✅ Probado con cuentas falsas |
 | Errores aislados por cuenta con `all` | ✅ Probado |
 | Prueba contra las APIs reales de Google | ❌ **Pendiente.** Nunca se ejecutó contra Google real |
@@ -77,7 +77,8 @@ Claude Code / Desktop
         └── drive.rs     buscar, exportar Docs/Slides, Sheets API, texto plano
    auth.rs   flujo OAuth (loopback + PKCE), refresh
    config.rs rutas, client_secret.json, accounts/<alias>.json
-   main.rs   CLI: add · list · remove · check · path · serve
+   doctor.rs revisa cliente OAuth, cuentas, permisos y APIs
+   main.rs   CLI: add · list · remove · check · doctor · path · serve
 ```
 
 - **Configuración:** `~/Library/Application Support/gmux/` en macOS, `~/.config/gmux/` en Linux y `%APPDATA%\gmux\` en Windows. Se puede cambiar con la variable `GMUX_HOME`.
@@ -97,7 +98,7 @@ Claude Code / Desktop
 2. [x] **Verificar la CI** en la pestaña *Actions* del repo. Si falla en Windows o macOS, corregirla.
 3. [ ] **Crear el proyecto y el cliente OAuth** en Google Cloud (README §1). Habilitar las 4 APIs y publicar la app en producción.
 4. [ ] **Compilar en la Mac:** `cargo install --path .` y después `gmux --version`.
-5. [ ] **Agregar las cuentas:** `gmux add personal`, `gmux add trabajo`… y después `gmux check`.
+5. [ ] **Agregar las cuentas:** `gmux add personal`, `gmux add trabajo`… y después `gmux doctor`, que dice qué falta.
 6. [ ] **Registrarlo en Claude Code:** `claude mcp add --scope user gmux -- "$HOME/.cargo/bin/gmux" serve`. Confirmar con `/mcp`.
 7. [ ] **Prueba real (primera vez contra Google).** Recorrer cada herramienta:
    - `list_accounts`

@@ -66,8 +66,10 @@ gmux --version
 gmux add personal --email tu.cuenta@gmail.com
 gmux add trabajo  --email tu@empresa.com
 gmux list
-gmux check        # verifica que cada cuenta pueda obtener un token
+gmux doctor       # revisa el cliente OAuth, las cuentas, los permisos y las cuatro APIs
 ```
+
+`gmux doctor` explica cómo arreglar lo que falte y termina con código de error si hay algún problema. `gmux check` solo verifica los tokens.
 
 Cada `add` abre el navegador. Elegí la cuenta correcta y **tildá todos los permisos**. Podés agregar todas las cuentas que quieras. Con `gmux remove <alias>` borrás una.
 
@@ -161,7 +163,7 @@ Los logs del servidor salen por stderr. En Claude Code los ves con `claude --deb
 | `tokio` | Runtime async, stdio, servidor TCP para el callback de OAuth |
 | `reqwest` (rustls) | Cliente HTTP hacia Google |
 | `serde`, `serde_json` | JSON: protocolo MCP y respuestas de Google |
-| `clap` | CLI (`add`, `list`, `remove`, `check`, `path`, `serve`) |
+| `clap` | CLI (`add`, `list`, `remove`, `check`, `doctor`, `path`, `serve`) |
 | `futures` | Consultas en paralelo a varias cuentas (`join_all`) |
 | `base64`, `sha2`, `rand` | Desafío PKCE, `state` OAuth, codificación MIME y base64url de Gmail |
 | `url` | Construir y parsear URLs y query strings |
@@ -175,6 +177,7 @@ Los logs del servidor salen por stderr. En Claude Code los ves con `claude --deb
 ```
 src/
 ├── main.rs      CLI
+├── doctor.rs    `gmux doctor`: revisa la configuración de punta a punta
 ├── mcp.rs       servidor MCP: herramientas, esquemas, despacho
 ├── google.rs    hub multi-cuenta: resolución de alias, tokens, fan-out en paralelo
 ├── auth.rs      OAuth loopback + PKCE, refresh de tokens

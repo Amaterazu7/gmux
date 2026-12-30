@@ -96,7 +96,7 @@ Después, dentro de Claude Code, `/mcp` debería mostrar `gmux` conectado con 10
 }
 ```
 
-Reiniciá Claude Desktop. También tenés que reiniciarlo cada vez que agregues una cuenta nueva.
+Reiniciá Claude Desktop una vez. Las cuentas que agregues o elimines después se toman sin reiniciar.
 
 ## 5. Ejemplos de uso
 

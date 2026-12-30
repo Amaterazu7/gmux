@@ -24,7 +24,7 @@ Objetivo final: tener las cuentas separadas, pero todas accesibles desde Claude 
 |---|---|
 | Código v0.1.0 (10 herramientas MCP + CLI) | ✅ Escrito |
 | Compila sin advertencias (`cargo clippy -D warnings`) | ✅ (Linux, Rust 1.95) |
-| Tests unitarios y de punta a punta contra un Google simulado (26) | ✅ Pasan |
+| Tests unitarios y de punta a punta contra un Google simulado (28) | ✅ Pasan |
 | Handshake MCP (`initialize`, `tools/list`, `tools/call`) | ✅ Probado con cuentas falsas |
 | Errores aislados por cuenta con `all` | ✅ Probado |
 | Prueba contra las APIs reales de Google | ❌ **Pendiente.** Nunca se ejecutó contra Google real |
@@ -115,7 +115,7 @@ Claude Code / Desktop
 **Prioridad alta**
 - **R1. Tokens en el llavero del sistema** (crate `keyring`) en lugar de JSON en disco.
 - **R2. Paginación** (`page_token`) en búsquedas de Gmail y Drive y en eventos.
-- **R3. Recargar cuentas en caliente**, para no tener que reiniciar Claude después de `gmux add`.
+- ~~**R3. Recargar cuentas en caliente**~~ Hecho el 28/12/2026: la lista se relee del disco en cada llamada.
 - **R4. Tests de integración** con un servidor HTTP falso (crate `wiremock`). Hecho para tokens, borradores y Calendar; falta Drive y Sheets.
 - **R5. Releases con binarios precompilados** (GitHub Actions + `cargo-dist`) y una fórmula de Homebrew, para que otros no necesiten Rust.
 
@@ -138,7 +138,6 @@ Claude Code / Desktop
 - **Cuentas de Google Workspace:** el administrador puede bloquear apps no verificadas.
 - **`gmail.compose` es un scope amplio** (permite enviar). La garantía de "no envío" depende del código de gmux, no de Google.
 - **Sin paginación:** máximo 50 correos, 250 eventos y 100 archivos por consulta.
-- **Hay que reiniciar Claude** después de agregar una cuenta.
 - **Convivencia con el conector oficial de Gmail:** Claude puede elegir cualquiera de los dos. Conviene pedir "usá gmux" o desactivar el oficial.
 - **Tokens en texto plano** (con permisos 600) hasta implementar R1.
 

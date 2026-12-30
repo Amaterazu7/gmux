@@ -80,7 +80,7 @@ async fn run() -> Result<()> {
                     missing.join("\n  ")
                 );
             }
-            println!("Reiniciá Claude para que tome la cuenta nueva.");
+            println!("Si Claude ya está usando gmux, puede usarla desde ahora, sin reiniciar.");
         }
         Cmd::List => {
             let accs = config::load_accounts(&config::accounts_dir()?)?;
@@ -100,10 +100,11 @@ async fn run() -> Result<()> {
         }
         Cmd::Check => {
             let hub = google::Hub::load()?;
-            if hub.accounts().is_empty() {
+            let accounts = hub.accounts()?;
+            if accounts.is_empty() {
                 println!("No hay cuentas configuradas.");
             }
-            for a in hub.accounts() {
+            for a in &accounts {
                 match hub.token(a).await {
                     Ok(_) => println!("✔ {:<16} {}", a.alias, a.email.as_deref().unwrap_or("-")),
                     Err(e) => println!("✘ {:<16} {e:#}", a.alias),

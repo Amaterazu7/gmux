@@ -48,7 +48,7 @@ pub struct Hub {
     secret: ClientSecret,
     accounts_dir: PathBuf,
     pub urls: Endpoints,
-    accounts: Vec<Arc<Account>>,
+    accounts: std::sync::Mutex<Vec<Arc<Account>>>,
 }
 
 pub type Query = Vec<(&'static str, String)>;
@@ -63,43 +63,55 @@ impl Hub {
     }
 
     pub fn new(secret: ClientSecret, accounts_dir: PathBuf, urls: Endpoints) -> Result<Self> {
-        let accounts = config::load_accounts(&accounts_dir)?
-            .into_iter()
-            .map(|s| {
-                Arc::new(Account {
-                    alias: s.alias.clone(),
-                    email: s.email.clone(),
-                    state: Mutex::new(s),
-                })
-            })
-            .collect();
-        Ok(Self {
+        let hub = Self {
             http: http_client()?,
             secret,
             accounts_dir,
             urls,
-            accounts,
-        })
+            accounts: std::sync::Mutex::default(),
+        };
+        hub.accounts()?;
+        Ok(hub)
     }
 
-    pub fn accounts(&self) -> &[Arc<Account>] {
-        &self.accounts
+    /// Cuentas configuradas en este momento. Se releen del disco en cada llamada, así las
+    /// que se agregan o eliminan con el servidor abierto se ven sin reiniciar Claude.
+    pub fn accounts(&self) -> Result<Vec<Arc<Account>>> {
+        let stored = config::load_accounts(&self.accounts_dir)?;
+        let mut accounts = self.accounts.lock().unwrap_or_else(|e| e.into_inner());
+        let updated = stored
+            .into_iter()
+            .map(|s| {
+                // Conservar las que no cambiaron: su mutex evita refrescos simultáneos.
+                let known = accounts
+                    .iter()
+                    .find(|a| a.alias == s.alias && a.email == s.email);
+                known.cloned().unwrap_or_else(|| {
+                    Arc::new(Account {
+                        alias: s.alias.clone(),
+                        email: s.email.clone(),
+                        state: Mutex::new(s),
+                    })
+                })
+            })
+            .collect();
+        *accounts = updated;
+        Ok(accounts.clone())
     }
 
     /// Acepta un alias, un email, "all" o vacío (= todas).
     pub fn resolve(&self, selector: &str) -> Result<Vec<Arc<Account>>> {
-        if self.accounts.is_empty() {
-            bail!(
-                "no hay cuentas configuradas. Agregá una con `gmux add <alias>` y reiniciá Claude"
-            );
+        let accounts = self.accounts()?;
+        if accounts.is_empty() {
+            bail!("no hay cuentas configuradas. Agregá una con `gmux add <alias>`");
         }
         let sel = selector.trim();
         if sel.is_empty() || sel.eq_ignore_ascii_case("all") {
-            return Ok(self.accounts.clone());
+            return Ok(accounts);
         }
         let mut out = Vec::new();
         for part in sel.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-            let found = self.accounts.iter().find(|a| {
+            let found = accounts.iter().find(|a| {
                 a.alias.eq_ignore_ascii_case(part)
                     || a.email
                         .as_deref()
@@ -111,8 +123,7 @@ impl Hub {
                 }
                 Some(_) => {}
                 None => {
-                    let known: Vec<String> = self
-                        .accounts
+                    let known: Vec<String> = accounts
                         .iter()
                         .map(|a| match &a.email {
                             Some(e) => format!("{} ({e})", a.alias),

@@ -371,3 +371,46 @@ async fn doctor_names_missing_permissions_and_skips_those_apis() {
     );
     assert!(!text.contains("✔ Calendar"), "{text}");
 }
+
+#[tokio::test]
+async fn accounts_added_or_removed_while_running_are_seen() {
+    let f = Fake::new().await;
+    let hub = f.hub();
+    let aliases = |v: Value| -> Vec<String> {
+        let accounts = v["accounts"].as_array().unwrap();
+        accounts
+            .iter()
+            .map(|a| a["alias"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let list = || call_tool(&hub, "list_accounts", &Value::Null);
+    assert!(aliases(list().await.unwrap()).is_empty());
+
+    f.save("trabajo", "r2", true);
+    f.save("personal", "r1", true);
+    assert_eq!(aliases(list().await.unwrap()), ["personal", "trabajo"]);
+    let acc = hub.resolve_one("trabajo@x.com").unwrap();
+    assert_eq!(hub.token(&acc).await.unwrap(), "access-r2");
+
+    config::remove_account(&f.dir, "trabajo").unwrap();
+    assert_eq!(aliases(list().await.unwrap()), ["personal"]);
+    let err = hub.resolve_one("trabajo").err().unwrap();
+    assert!(err.to_string().contains("cuenta desconocida"), "{err}");
+}
+
+#[tokio::test]
+async fn simultaneous_calls_refresh_the_token_once() {
+    let f = Fake::new().await;
+    f.save("personal", "r1", false);
+    f.grants("r1", "nuevo", 50).await;
+    let hub = f.hub();
+
+    // Cada llamada resuelve la cuenta de nuevo, pero comparten el mismo mutex.
+    let call = || async {
+        let acc = hub.resolve_one("personal").unwrap();
+        hub.token(&acc).await.unwrap()
+    };
+    let tokens = tokio::join!(call(), call(), call());
+    assert_eq!(tokens, ("nuevo".into(), "nuevo".into(), "nuevo".into()));
+    assert_eq!(f.google.received_requests().await.unwrap().len(), 1);
+}

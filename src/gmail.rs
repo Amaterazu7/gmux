@@ -9,8 +9,6 @@ use base64::Engine;
 use futures::future::join_all;
 use serde_json::{json, Value};
 
-const BASE: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
-
 const B64URL: GeneralPurpose = GeneralPurpose::new(
     &alphabet::URL_SAFE,
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
@@ -48,11 +46,12 @@ fn summarize(msg: &Value) -> Value {
 }
 
 pub async fn search(hub: &Hub, acc: &Account, query: &str, max: u32) -> Result<Value> {
+    let base = &hub.urls.gmail;
     let mut q: Query = vec![("maxResults", max.to_string())];
     if !query.is_empty() {
         q.push(("q", query.to_string()));
     }
-    let list = hub.get_json(acc, &format!("{BASE}/messages"), &q).await?;
+    let list = hub.get_json(acc, &format!("{base}/messages"), &q).await?;
     let ids: Vec<String> = list["messages"]
         .as_array()
         .map(|a| {
@@ -71,7 +70,7 @@ pub async fn search(hub: &Hub, acc: &Account, query: &str, max: u32) -> Result<V
     ];
     let urls: Vec<String> = ids
         .iter()
-        .map(|id| format!("{BASE}/messages/{id}"))
+        .map(|id| format!("{base}/messages/{id}"))
         .collect();
     let msgs = join_all(urls.iter().map(|u| hub.get_json(acc, u, &meta_q))).await;
     let mut out = Vec::with_capacity(msgs.len());
@@ -206,10 +205,11 @@ fn full_message(msg: &Value, max_chars: usize) -> Value {
 }
 
 pub async fn read_message(hub: &Hub, acc: &Account, id: &str, max_chars: usize) -> Result<Value> {
+    let base = &hub.urls.gmail;
     let msg = hub
         .get_json(
             acc,
-            &format!("{BASE}/messages/{}", enc(id)),
+            &format!("{base}/messages/{}", enc(id)),
             &vec![("format", "full".into())],
         )
         .await?;
@@ -217,10 +217,11 @@ pub async fn read_message(hub: &Hub, acc: &Account, id: &str, max_chars: usize) 
 }
 
 pub async fn read_thread(hub: &Hub, acc: &Account, id: &str, max_chars: usize) -> Result<Value> {
+    let base = &hub.urls.gmail;
     let t = hub
         .get_json(
             acc,
-            &format!("{BASE}/threads/{}", enc(id)),
+            &format!("{base}/threads/{}", enc(id)),
             &vec![("format", "full".into())],
         )
         .await?;
@@ -242,13 +243,73 @@ fn no_newlines(field: &str, v: &str) -> Result<()> {
     Ok(())
 }
 
-/// Codifica un encabezado con RFC 2047 si no es ASCII.
+/// Codifica un texto con RFC 2047 si no es ASCII. Cada bloque codificado admite hasta
+/// 75 caracteres, así que los textos largos se parten (sin cortar letras) y se pliegan.
 fn encode_header(v: &str) -> String {
+    const MAX_BYTES: usize = 39;
     if v.is_ascii() {
-        v.to_string()
-    } else {
-        format!("=?UTF-8?B?{}?=", STANDARD.encode(v.as_bytes()))
+        return v.to_string();
     }
+    let mut chunks = vec![String::new()];
+    for c in v.chars() {
+        if chunks.last().unwrap().len() + c.len_utf8() > MAX_BYTES {
+            chunks.push(String::new());
+        }
+        chunks.last_mut().unwrap().push(c);
+    }
+    chunks
+        .iter()
+        .map(|c| format!("=?UTF-8?B?{}?=", STANDARD.encode(c)))
+        .collect::<Vec<_>>()
+        .join("\r\n ")
+}
+
+/// Separa una lista de direcciones por comas, sin cortar dentro de comillas ni de `<...>`.
+fn split_addresses(list: &str) -> Vec<&str> {
+    let (mut out, mut start) = (vec![], 0);
+    let (mut quoted, mut angle, mut escaped) = (false, false, false);
+    for (i, c) in list.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '<' if !quoted => angle = true,
+            '>' if !quoted => angle = false,
+            ',' if !quoted && !angle => {
+                out.push(&list[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&list[start..]);
+    out.into_iter()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .collect()
+}
+
+/// Codifica los nombres con acentos de una lista de direcciones. Las direcciones no se tocan.
+fn encode_addresses(list: &str) -> String {
+    if list.is_ascii() {
+        return list.to_string();
+    }
+    split_addresses(list)
+        .into_iter()
+        .map(|a| match a.rfind('<') {
+            Some(i) if !a[..i].is_ascii() => {
+                let name = a[..i].trim();
+                let name = match name.strip_prefix('"').and_then(|n| n.strip_suffix('"')) {
+                    // Dentro de comillas, `\"` y `\\` son caracteres escapados.
+                    Some(q) => q.replace("\\\"", "\"").replace("\\\\", "\\"),
+                    None => name.to_string(),
+                };
+                format!("{}\r\n {}", encode_header(&name), &a[i..])
+            }
+            _ => a.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(",\r\n ")
 }
 
 pub struct DraftInput<'a> {
@@ -286,12 +347,12 @@ pub fn build_mime(
     if let Some(f) = from {
         m.push_str(&format!("From: {f}\r\n"));
     }
-    m.push_str(&format!("To: {to}\r\n"));
+    m.push_str(&format!("To: {}\r\n", encode_addresses(to)));
     if let Some(c) = cc.filter(|c| !c.is_empty()) {
-        m.push_str(&format!("Cc: {c}\r\n"));
+        m.push_str(&format!("Cc: {}\r\n", encode_addresses(c)));
     }
     if let Some(b) = bcc.filter(|b| !b.is_empty()) {
-        m.push_str(&format!("Bcc: {b}\r\n"));
+        m.push_str(&format!("Bcc: {}\r\n", encode_addresses(b)));
     }
     m.push_str(&format!("Subject: {}\r\n", encode_header(subject)));
     if let Some(irt) = in_reply_to {
@@ -314,6 +375,7 @@ pub fn build_mime(
 }
 
 pub async fn create_draft(hub: &Hub, acc: &Account, input: DraftInput<'_>) -> Result<Value> {
+    let base = &hub.urls.gmail;
     let mut to = input.to.map(String::from);
     let mut subject = input.subject.map(String::from);
     let (mut in_reply_to, mut references, mut thread_id) = (None, None, None);
@@ -328,7 +390,7 @@ pub async fn create_draft(hub: &Hub, acc: &Account, input: DraftInput<'_>) -> Re
             ("metadataHeaders", "Reply-To".into()),
         ];
         let orig = hub
-            .get_json(acc, &format!("{BASE}/messages/{}", enc(orig_id)), &q)
+            .get_json(acc, &format!("{base}/messages/{}", enc(orig_id)), &q)
             .await?;
         let p = &orig["payload"];
         thread_id = orig["threadId"].as_str().map(String::from);
@@ -371,7 +433,7 @@ pub async fn create_draft(hub: &Hub, acc: &Account, input: DraftInput<'_>) -> Re
     let draft = hub
         .post_json(
             acc,
-            &format!("{BASE}/drafts"),
+            &format!("{base}/drafts"),
             &json!({ "message": message }),
         )
         .await?;
@@ -423,6 +485,53 @@ mod tests {
         assert!(m.contains("In-Reply-To: <id@x>\r\nReferences: <id@x>\r\n"));
         let body = m.split("\r\n\r\n").nth(1).unwrap().replace("\r\n", "");
         assert_eq!(STANDARD.decode(body).unwrap(), "¡Hola!".as_bytes());
+    }
+
+    #[test]
+    fn mime_encodes_accented_names_but_not_addresses() {
+        let m = build_mime(
+            None,
+            "José Pérez <jose@x.com>, \"Núñez, Ana\" <ana@x.com>, luis@x.com",
+            Some("\"Gómez, Eva\" <eva@x.com>"),
+            None,
+            "hola",
+            "x",
+            None,
+            None,
+        )
+        .unwrap();
+        let headers = m.split("\r\n\r\n").next().unwrap();
+        assert!(headers.is_ascii(), "{headers}");
+        let word = |s: &str| format!("=?UTF-8?B?{}?=", STANDARD.encode(s));
+        let to = format!(
+            "To: {}\r\n <jose@x.com>,\r\n {}\r\n <ana@x.com>,\r\n luis@x.com\r\n",
+            word("José Pérez"),
+            word("Núñez, Ana")
+        );
+        assert!(headers.contains(&to), "{headers}");
+        assert!(headers.contains(&format!("Cc: {}\r\n <eva@x.com>", word("Gómez, Eva"))));
+    }
+
+    #[test]
+    fn ascii_addresses_are_untouched() {
+        let list = "\"Perez, Jose\" <jose@x.com>, ana@x.com";
+        assert_eq!(encode_addresses(list), list);
+    }
+
+    #[test]
+    fn long_subjects_are_split_and_folded() {
+        let subject = "Reunión de cátedra: planificación del próximo cuatrimestre 🎓 ".repeat(3);
+        let encoded = encode_header(&subject);
+        let mut decoded = String::new();
+        for line in encoded.split("\r\n ") {
+            assert!(line.len() <= 75, "{line}");
+            let b64 = line
+                .strip_prefix("=?UTF-8?B?")
+                .and_then(|l| l.strip_suffix("?="))
+                .unwrap();
+            decoded.push_str(&String::from_utf8(STANDARD.decode(b64).unwrap()).unwrap());
+        }
+        assert_eq!(decoded, subject);
     }
 
     #[test]

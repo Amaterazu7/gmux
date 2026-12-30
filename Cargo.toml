@@ -2,6 +2,7 @@
 name = "gmux"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
 description = "Multiplexor MCP de cuentas de Google (Gmail, Calendar, Drive) para Claude"
 license = "MIT"
 readme = "README.md"
@@ -31,3 +32,6 @@ url = "2"
 [profile.release]
 strip = true
 lto = "thin"
+
+[dev-dependencies]
+wiremock = "0.6.5"

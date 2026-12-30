@@ -3,6 +3,7 @@
 mod auth;
 mod calendar;
 mod config;
+mod doctor;
 mod drive;
 mod gmail;
 mod google;
@@ -39,6 +40,8 @@ enum Cmd {
     Remove { alias: String },
     /// Verifica que cada cuenta pueda obtener un token
     Check,
+    /// Revisa el cliente OAuth, las cuentas, los permisos y las APIs, y dice cómo arreglarlos
+    Doctor,
     /// Muestra dónde se guarda la configuración
     Path,
     /// Inicia el servidor MCP por stdio (lo usa Claude)
@@ -105,6 +108,18 @@ async fn run() -> Result<()> {
                     Ok(_) => println!("✔ {:<16} {}", a.alias, a.email.as_deref().unwrap_or("-")),
                     Err(e) => println!("✘ {:<16} {e:#}", a.alias),
                 }
+            }
+        }
+        Cmd::Doctor => {
+            let report = doctor::run(
+                &config::client_secret_path()?,
+                config::accounts_dir()?,
+                google::Endpoints::default(),
+            )
+            .await?;
+            println!("{report}");
+            if report.failures() > 0 {
+                std::process::exit(1);
             }
         }
         Cmd::Path => {

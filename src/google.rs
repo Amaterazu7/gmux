@@ -213,6 +213,14 @@ impl Hub {
         bail!("Google API {status}: {msg}{hint}");
     }
 
+    /// Hace un GET y devuelve el estado y el cuerpo tal cual, sin tratar los 4xx como error.
+    pub async fn probe(&self, acc: &Account, url: &str, query: &Query) -> Result<(u16, String)> {
+        let token = self.token(acc).await?;
+        let req = self.http.get(url).query(query).bearer_auth(token);
+        let resp = req.send().await?;
+        Ok((resp.status().as_u16(), resp.text().await?))
+    }
+
     pub async fn get_json(&self, acc: &Account, url: &str, query: &Query) -> Result<Value> {
         let resp = self.send(acc, self.http.get(url).query(query)).await?;
         Ok(resp.json().await?)

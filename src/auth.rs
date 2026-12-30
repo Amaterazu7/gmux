@@ -157,7 +157,7 @@ async fn parse_token_response(resp: reqwest::Response) -> Result<TokenResponse> 
         let err = v["error"].as_str().unwrap_or("");
         let desc = v["error_description"].as_str().unwrap_or(&body);
         if err == "invalid_grant" {
-            bail!("el token fue revocado o venció ({desc}). Volvé a autorizar la cuenta con `gmux add <alias>`");
+            bail!("el token fue revocado o venció (invalid_grant: {desc}). Volvé a autorizar la cuenta con `gmux add <alias>`");
         }
         bail!("error de OAuth ({status}): {err} {desc}");
     }

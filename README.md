@@ -66,8 +66,10 @@ gmux --version
 gmux add personal --email your.account@gmail.com
 gmux add work     --email you@company.com
 gmux list
-gmux check        # verifies that each account can obtain a valid token
+gmux doctor       # checks the OAuth client, accounts, permissions, and the four APIs
 ```
+
+`gmux doctor` explains how to fix whatever is missing, and exits with an error code if there is a problem. `gmux check` only verifies the tokens.
 
 Each `add` command opens your browser. Pick the corresponding account and **check all permission boxes**. You can add as many accounts as you want. Use `gmux remove <alias>` to remove one.
 
@@ -161,7 +163,7 @@ Server logs are written to `stderr`. In Claude Code you can view them with `clau
 | `tokio` | Async runtime, stdio, TCP server for OAuth callback |
 | `reqwest` (rustls) | HTTP client for Google APIs |
 | `serde`, `serde_json` | JSON serialization for MCP protocol and Google responses |
-| `clap` | CLI (`add`, `list`, `remove`, `check`, `path`, `serve`) |
+| `clap` | CLI (`add`, `list`, `remove`, `check`, `doctor`, `path`, `serve`) |
 | `futures` | Parallel fan-out queries across multiple accounts (`join_all`) |
 | `base64`, `sha2`, `rand` | PKCE challenge, OAuth `state`, MIME encoding, and Gmail base64url |
 | `url` | Building and parsing URLs and query strings |
@@ -175,6 +177,7 @@ Server logs are written to `stderr`. In Claude Code you can view them with `clau
 ```
 src/
 ├── main.rs      CLI entrypoint
+├── doctor.rs   `gmux doctor`: checks the setup end to end
 ├── mcp.rs       MCP server: tools, schemas, dispatch
 ├── google.rs    multi-account hub: alias resolution, tokens, parallel fan-out
 ├── auth.rs      OAuth loopback + PKCE, token refresh
